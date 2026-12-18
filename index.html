@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="icon" href="/BinaryBearx-esp-web-tool/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <title>ESP GS Web Flasher</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@7.3.1/dist/web/install-button.js?module"></script>
+  <script type="module"
+    src="https://cdn.jsdelivr.net/npm/improv-wifi-serial-sdk@2.5.0/dist/web/serial-launch-button.js"></script>
+  <style>
+    :root {
+      /* Inner shadow */
+      --shadow-offset: 0;
+      --shadow-blur: 20px;
+      --shadow-spread: -5px;
+      --shadow-color: rgba(255, 255, 255, 0.7);
+
+      /* Painted glass */
+      --tint-color: 255, 255, 255;
+      --tint-opacity: 0.4;
+
+      /* Background frost */
+      --frost-blur: 5px;
+
+      /* SVG noise/distortion */
+      --noise-frequency: 0.008;
+      --distortion-strength: 77;
+
+      /* Outer shadow blur */
+      --outer-shadow-blur: 24px;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: radial-gradient(ellipse at 50% 60%, #14305f 0%, #081226 55%, #02050d 100%);
+
+      color: #333;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    /* 3D background scene: satellites orbiting Earth */
+    #scene {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      perspective: 1000px;
+      pointer-events: none;
+    }
+
+    #world {
+      position: absolute;
+      inset: 0;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .stars {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1px;
+      height: 1px;
+      border-radius: 50%;
+      background: transparent;
+    }
+
+    #stars-far { transform: translateZ(-900px); animation: twinkle 5s ease-in-out infinite alternate; }
+    #stars-near { transform: translateZ(-400px); animation: twinkle 3s ease-in-out infinite alternate-reverse; }
+
+    @keyframes twinkle {
+      from { opacity: 0.55; }
+      to { opacity: 1; }
+    }
+
+    .system {
+      --earth: min(70vmin, 620px);
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 0;
+      height: 0;
+      transform-style: preserve-3d;
+    }
+
+    .earth {
+      position: absolute;
+      width: var(--earth);
+      height: var(--earth);
+      left: calc(var(--earth) / -2);
+      top: calc(var(--earth) / -2);
+      border-radius: 50%;
+      background-color: #1b5fbf;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='500' viewBox='0 0 1000 500'%3E%3Cg fill='%2338a050'%3E%3Cpath d='M90 120q60-50 140-30t60 80-70 90-60 120-70-40-30-110z'/%3E%3Cpath d='M330 90q70-30 130 0t30 60-40 70 30 100-60 90-70-60-10-90-40-70z'/%3E%3Cpath d='M540 110q90-60 200-30t120 80-50 60-90 10-70 50-70-40-60-60z'/%3E%3Cpath d='M700 300q70-30 130 10t10 70-80 30-70-40z'/%3E%3Cpath d='M180 400q60-20 100 10t-30 50-80-20z'/%3E%3C/g%3E%3Cg fill='%23f2f7ff'%3E%3Cellipse cx='500' cy='14' rx='500' ry='26'/%3E%3Cellipse cx='500' cy='490' rx='500' ry='28'/%3E%3C/g%3E%3C/svg%3E");
+      background-size: auto 100%;
+      background-repeat: repeat-x;
+      box-shadow:
+        inset -40px -30px 80px 20px rgba(0, 0, 10, 0.85),
+        inset 12px 10px 40px rgba(160, 210, 255, 0.35),
+        0 0 40px 6px rgba(90, 160, 255, 0.55),
+        0 0 120px 30px rgba(60, 120, 255, 0.25);
+      animation: earth-spin 90s linear infinite;
+    }
+
+    @keyframes earth-spin {
+      to { background-position-x: calc(var(--earth) * 2); }
+    }
+
+    .orbit {
+      position: absolute;
+      width: calc(var(--r) * 2);
+      height: calc(var(--r) * 2);
+      left: calc(var(--r) * -1);
+      top: calc(var(--r) * -1);
+      border: 1px dashed rgba(170, 210, 255, 0.35);
+      border-radius: 50%;
+      transform-style: preserve-3d;
+      transform: rotateX(var(--rx)) rotateY(var(--ry));
+    }
+
+    .arm {
+      position: absolute;
+      inset: 0;
+      transform-style: preserve-3d;
+      animation: spin var(--t) linear infinite;
+      animation-delay: var(--delay, 0s);
+    }
+
+    .sat {
+      position: absolute;
+      left: 100%;
+      top: 50%;
+      width: 0;
+      height: 0;
+      transform-style: preserve-3d;
+      scale: 2;
+      animation: spin-back var(--t) linear infinite;
+      animation-delay: var(--delay, 0s);
+    }
+
+    .sat b,
+    .sat u {
+      position: absolute;
+      display: block;
+    }
+
+    .sat b {
+      width: 14px;
+      height: 14px;
+      left: -7px;
+      top: -7px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, #f4f4f4, #9aa5b5);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+    }
+
+    .sat u {
+      width: 26px;
+      height: 12px;
+      top: -6px;
+      background:
+        linear-gradient(90deg, transparent 24%, rgba(255, 255, 255, 0.35) 25%, transparent 27%) 0 0 / 8.6px 100%,
+        linear-gradient(#2b5cff, #1432a8);
+      border: 1px solid rgba(190, 215, 255, 0.8);
+    }
+
+    .sat u:nth-of-type(1) { left: -41px; }
+    .sat u:nth-of-type(2) { left: 15px; }
+
+    @keyframes spin {
+      to { transform: rotateZ(360deg); }
+    }
+
+    @keyframes spin-back {
+      to { transform: rotateZ(-360deg); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .earth, .arm, .sat, .stars { animation: none; }
+    }
+
+    .container {
+      /* background: #ffffff; */
+      border-radius: 12px;
+      /* box-shadow: 0 8px 20px rgba(133, 133, 133, 0.1);
+      */
+      box-shadow:
+        inset var(--shadow-offset) var(--shadow-offset) var(--shadow-blur) var(--shadow-spread) var(--shadow-color);
+      background-color: rgba(var(--tint-color), var(--tint-opacity));
+      padding: 40px 30px;
+      width: 100%;
+      max-width: 500px;
+      text-align: center;
+      inset: 0;
+      z-index: 0;
+      backdrop-filter: blur(var(--frost-blur));
+      /* filter: url(#glass-distortion); */
+
+      small.web-version {
+        position: absolute;
+        bottom: 10px;
+        left: 15px;
+        font-size: 16px;
+        font-weight: bolder;
+        font-style: italic;
+        color: rgb(255, 255, 255);
+        text-shadow: 1px 1px 5px rgba(14, 14, 14, 0.564);
+      }
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 20px;
+    }
+
+    select {
+      padding: 10px;
+      width: 100%;
+      max-width: 350px;
+      margin-bottom: 20px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+      box-shadow: 2px 2px 10px rgba(158, 158, 158, 0.834);
+    }
+
+    esp-web-install-button {
+      margin-top: 10px;
+      display: inline-block;
+      /* or any color */
+    }
+
+    .note {
+      font-size: 0.95rem;
+      color: #0b0b0b;
+      font-weight: lighter;
+      margin-top: 20px;
+      font-style: oblique;
+      text-shadow: 1px 1px 5px rgba(255, 255, 255, 0.564);
+    }
+
+    #notSupported {
+      color: red;
+      font-weight: bold;
+    }
+
+    #power-by {
+      position: fixed;
+      right: 10px;
+      /* distance from the right edge */
+      bottom: 10px;
+      /* distance from the bottom edge */
+      font-size: 10px;
+      color: #888;
+      background: rgba(255, 255, 255, 0.8);
+      padding: 4px 8px;
+      border-radius: 4px;
+    }
+
+    improv-wifi-serial-launch-button a[slot="activate"] {
+      background-color: #3295ff;
+      /* Bootstrap blue */
+      color: white;
+      /* White text */
+      padding: 10px 20px;
+      /* Some padding */
+      border-radius: 5px;
+      /* Rounded corners */
+      text-decoration: none;
+      /* Remove underline */
+      display: inline-block;
+      /* Make it behave like a button */
+      font-weight: bold;
+      cursor: pointer;
+      /* Pointer cursor on hover */
+      transition: background-color 0.3s ease;
+    }
+
+    improv-wifi-serial-launch-button a[slot="activate"]:hover {
+      background-color: #7ab8fa;
+      /* Darker blue on hover */
+    }
+  </style>
+</head>
+
+<body>
+  <div id="scene" aria-hidden="true"><div id="world">
+      <div class="stars" id="stars-far"></div>
+      <div class="stars" id="stars-near"></div>
+      <div class="system">
+        <div class="earth"></div>
+        <div class="orbit" style="--r: min(52vmin, 460px); --rx: 72deg; --ry: -15deg; --t: 16s">
+          <div class="arm"><div class="sat"><u></u><b></b><u></u></div></div>
+        </div>
+        <div class="orbit" style="--r: min(66vmin, 600px); --rx: 62deg; --ry: 35deg; --t: 26s; --delay: -9s">
+          <div class="arm"><div class="sat"><u></u><b></b><u></u></div></div>
+        </div>
+        <div class="orbit" style="--r: min(80vmin, 740px); --rx: 80deg; --ry: -50deg; --t: 38s; --delay: -20s">
+          <div class="arm"><div class="sat"><u></u><b></b><u></u></div></div>
+        </div>
+      </div>
+    </div></div>
+  <div class="container">
+    <h1 style="text-shadow: 2px 2px 4px rgba(245, 245, 245, 0.5);">
+      GS Web Firmware Flasher
+    </h1>
+    <div id="main" style="display: none;">
+      <select id="firmware-select">
+        <option value="">⬇️ Select Firmware</option>
+      </select>
+
+      <br>
+
+      <esp-web-install-button id="installButton" manifest=""></esp-web-install-button>
+
+      <div class="note">
+        NOTE: Please close any application using your device’s COM port (e.g., Serial Monitor).
+      </div>
+    </div>
+    <br>
+
+    <div id="notSupported" style="display: none;">
+      ❌ Your browser does not support the Web Serial API. Try Google Chrome or Chromium-based browsers.
+    </div>
+    <small class="web-version">ver.1.0.1</small>
+
+    <div id="power-by">Powered by ESP Tool</div>
+    <div style="margin-top: 15px;">
+      <a href="https://github.com/BinaryBearzz" target="_blank" rel="noopener noreferrer"
+        style="text-decoration:none; font-size: 24px; color: black;">
+        <i class="fab fa-github"></i> GitHub
+      </a>
+    </div>
+
+  </div>
+
+  <script>
+
+    async function loadFirmwareList() {
+      try {
+        // Step 1: fetch the index file that lists all manifests
+        const index = await fetch("firmware/index.json").then(r => r.json());
+
+        // Step 2: get the select element
+        const select = document.getElementById("firmware-select");
+
+        // Step 3: loop through each manifest entry
+        for (const fw of index) {
+          // Example manifest entry: { "file": "manifest-v1.json", "name": "Firmware v1.0" }
+          const option = document.createElement("option");
+          option.value = "firmware/" + fw.file;
+          option.textContent = fw.name;
+          select.appendChild(option);
+        }
+      } catch (err) {
+        console.error("Error loading firmware list:", err);
+      }
+    }
+
+    loadFirmwareList();
+
+    // 3D background: star fields + subtle mouse tilt
+    function starShadow(count, spread, maxSize) {
+      const out = [];
+      for (let i = 0; i < count; i++) {
+        const x = Math.round((Math.random() - 0.5) * spread);
+        const y = Math.round((Math.random() - 0.5) * spread);
+        const size = Math.random() * maxSize;
+        const a = (0.4 + Math.random() * 0.6).toFixed(2);
+        out.push(`${x}px ${y}px 0 ${size.toFixed(1)}px rgba(255,255,255,${a})`);
+      }
+      return out.join(",");
+    }
+    document.getElementById("stars-far").style.boxShadow = starShadow(160, 4200, 0.8);
+    document.getElementById("stars-near").style.boxShadow = starShadow(50, 3000, 1.4);
+
+    const world = document.getElementById("world");
+    const MAX_TILT = 6; // degrees
+    let targetX = 0, targetY = 0, curX = 0, curY = 0;
+    window.addEventListener("mousemove", (e) => {
+      targetY = (e.clientX / window.innerWidth - 0.5) * 2 * MAX_TILT;
+      targetX = -(e.clientY / window.innerHeight - 0.5) * 2 * MAX_TILT;
+    });
+    window.addEventListener("mouseleave", () => { targetX = 0; targetY = 0; });
+    (function tick() {
+      curX += (targetX - curX) * 0.06;
+      curY += (targetY - curY) * 0.06;
+      world.style.transform = `rotateX(${curX}deg) rotateY(${curY}deg)`;
+      requestAnimationFrame(tick);
+    })();
+
+    const select = document.getElementById("firmware-select");
+    const installButton = document.getElementById("installButton");
+
+    select.addEventListener("change", () => {
+      const selectedManifest = select.value;
+      installButton.setAttribute("manifest", selectedManifest);
+    });
+
+    if (navigator.serial) {
+      document.getElementById("notSupported").style.display = 'none';
+      document.getElementById("main").style.display = 'block';
+    } else {
+      document.getElementById("notSupported").style.display = 'block';
+      document.getElementById("main").style.display = 'none';
+    }
+  </script>
+</body>
+
+</html>
